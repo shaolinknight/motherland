@@ -3,11 +3,19 @@
 //   URLs) both read this file.
 // - `previews` must exist (even empty) for branch previews to build.
 // - Files that aren't part of the app are excluded in .assetsignore.
+// - worker/index.js serves those files unchanged and adds reminder notifications (Web Push): a cron
+//   every 5 minutes and one KV namespace, both on the free plan. Wrangler creates the KV namespace on
+//   the first deploy (no id needed here). See docs/ARCHITECTURE.md, "Reminders".
 {
   "name": "motherland",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./"
+    "directory": "./",
+    "binding": "ASSETS"
   },
+  "kv_namespaces": [{ "binding": "REMINDERS" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "APP_URL": "https://motherland.liet-brandon.workers.dev" },
   "previews": {}
 }

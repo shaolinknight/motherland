@@ -8,6 +8,9 @@
 4. Haptics: checkbox-switch trick, single pulse, with a setting to turn it off
 5. Accessibility fixes from the audit
 
+## v1.8 (Dec 1, 2026): reminder notifications (on preview until checked on the phone)
+- Real push notifications from a small Cloudflare Worker (still $0): Daily practice, Reviews due, Streak saver, Word of the day. Each has its own time, days and on/off switch, and you can add more. Settings › Reminders, with Send a test.
+
 ## Done: v1.7 (Nov 28, 2026): design review, top 10
 - Accessibility failures fixed (axe: 18 screens to 0), 44 px tap targets and real switches, no "0% accuracy" after a lesson with no questions, an empty-state Review, Word bank under Learn, neutral headers (red kept for actions), one type scale (28 sizes to 11, weights to 3, plus fixed exceptions), a grouped action sheet for card options, learning status as shapes with labels, and large-text fixes (titles wrap, XP ring grows, week chart letters).
 - Then the rest of the review: one icon set, plain words, calmer Home, Word bank by unit, grouped Settings, one-line review modes, neutral disabled buttons, red-tint destructive actions, palette-aware greeting, game intros with recent runs.

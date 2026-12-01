@@ -12,6 +12,7 @@ import { applyTheme } from '../theme.js';
 import { hapticsSupported, tick } from '../haptics.js';
 import { CAP_CHOICES } from '../planner.js';
 import { VERSION, L, say, go, plural, header, wireHeader, download, exportBackup } from './shared.js';
+import { remindersSection, wireReminders } from './reminders.js';
 
 // ── SETTINGS ────────────────────────────────────────────────────────────────
 // Settings are collapsed rows like iOS Settings; tap one to open it. Only one is open at a time
@@ -54,6 +55,7 @@ export function settings(root, section) {
       ${hapticsSupported() ? '' : '<p class="muted small">Needs iOS 17.4 or later on iPhone.</p>'}
       </div>
     </details>
+    ${remindersSection(openSection === 'reminders')}
     <details class="card set-sec" name="settings" data-sec="audio" ${openSection === 'audio' ? 'open' : ''}>
       <summary><span class="set-ico" aria-hidden="true">${icon('speaker')}</span><span class="grow"><b>Audio</b><small class="muted">${vlist.length ? esc((vlist.find(v => v.voiceURI === st.voiceURI) || vlist[0]).name) : 'No voice found'} · ${st.rate.toFixed(2)}×</small></span><span class="set-chev" aria-hidden="true">${icon('chevron')}</span></summary>
       <div class="set-body">
@@ -125,6 +127,7 @@ export function settings(root, section) {
     <p class="muted small center">Motherland v${VERSION} · ${C.vocabItems().length} words & phrases · ${C.grammarItems().length} grammar points · free forever</p>
   </div>`;
   wireHeader(root);
+  wireReminders(root, () => { openSection = 'reminders'; const y = scrollY; settings(root); scrollTo(0, y); });
   $$('.set-sec', root).forEach(d => d.addEventListener('toggle', () => {
     // toggle fires asynchronously; if the screen was re-drawn meanwhile (e.g. voices loaded), this
     // row is gone and must not close the new one.

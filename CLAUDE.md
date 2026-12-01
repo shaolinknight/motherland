@@ -12,6 +12,7 @@ Motherland is my personal language-learning app. Vietnamese comes first (Saigon/
 ## Stack (keep it this way unless I agree to change it)
 - No build step. The repo root *is* the site. Vanilla ES modules, no framework, **no runtime dependencies**.
 - `index.html` loads `js/main.js`. Styles are in `css/app.css`. Lesson content is in `data/`.
+- `worker/` is the one server piece: a free Cloudflare Worker that serves the files unchanged and sends reminder notifications (cron + KV, no keys). Details in `docs/ARCHITECTURE.md`, "Reminders".
 - `sw.js` is cache-first per version (instant launches, offline); `js/pwa.js` shows the "Update ready" toast. `manifest.webmanifest` + `icons/` handle home-screen install.
 
 ## Commands

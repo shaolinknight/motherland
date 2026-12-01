@@ -5,12 +5,12 @@
 // network. A new deploy changes this file; the browser notices on the next launch and installs the new
 // version in the background. The page (js/pwa.js) then shows "Update ready" and, on tap, tells the new
 // worker to take over and reloads. Nothing is ever mixed between versions: each version has its own cache.
-const VERSION = 'motherland-v1.7.1';
+const VERSION = 'motherland-v1.8.0';
 const FILES = [
   './', './manifest.webmanifest', './css/app.css',
-  './js/main.js', './js/screens.js', './js/screens/home.js', './js/screens/learn.js', './js/screens/play.js', './js/screens/progress.js', './js/screens/review.js', './js/screens/settings.js', './js/screens/shared.js', './js/screens/words.js', './js/exercises.js', './js/games.js', './js/placement.js',
+  './js/main.js', './js/screens.js', './js/screens/home.js', './js/screens/learn.js', './js/screens/play.js', './js/screens/progress.js', './js/screens/review.js', './js/screens/settings.js', './js/screens/reminders.js', './js/screens/shared.js', './js/screens/words.js', './js/exercises.js', './js/games.js', './js/placement.js',
   './js/course.js', './js/store.js', './js/srs.js', './js/speech.js', './js/sync.js',
-  './js/vitext.js', './js/util.js', './js/icons.js', './js/ui.js', './js/stats.js', './js/pwa.js', './js/haptics.js', './js/merge.js', './js/ankiexport.js', './js/streak.js', './js/theme.js', './js/vispell.js', './js/focus.js', './js/levels.js', './js/gestures.js', './js/decks.js', './js/demo.js', './js/planner.js', './js/errors.js',
+  './js/vitext.js', './js/util.js', './js/icons.js', './js/ui.js', './js/stats.js', './js/pwa.js', './js/haptics.js', './js/merge.js', './js/ankiexport.js', './js/streak.js', './js/theme.js', './js/vispell.js', './js/focus.js', './js/levels.js', './js/gestures.js', './js/decks.js', './js/demo.js', './js/planner.js', './js/errors.js', './js/notify.js',
   './data/vi.js', './data/vi-a.js', './data/vi-b.js', './data/vi-c.js', './data/vi-d.js', './data/vi-grammar.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
@@ -29,6 +29,27 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k.startsWith('motherland-') && k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+
+// Reminder notifications (sent by worker/index.js). The text arrives encrypted in the push itself.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Motherland', {
+    body: d.body || '', tag: d.tag || 'motherland', icon: './icons/icon-192.png', badge: './icons/icon-192.png',
+    data: { url: new URL(d.url || '#/home', self.registration.scope).href },
+  }));
+});
+// Tapping a notification opens the app (or brings it forward) on the right screen.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = e.notification.data?.url || self.registration.scope;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find(w => w.url.startsWith(self.registration.scope));
+    if (win) { await win.focus(); return win.navigate(url).catch(() => {}); }
+    return self.clients.openWindow(url);
+  })());
 });
 
 self.addEventListener('message', e => {

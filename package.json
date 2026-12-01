@@ -1,13 +1,13 @@
 {
   "name": "motherland",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "Personal language-learning PWA (Vietnamese first). No build step: the repo root is the site.",
   "scripts": {
     "serve": "node tools/serve.mjs 8123",
     "validate": "node tools/validate.mjs",
-    "test": "node tools/test-logic.mjs",
+    "test": "node tools/test-logic.mjs && node tools/test-worker.mjs",
     "qa": "node tools/qa.mjs",
     "qa:sync": "node tools/qa-sync.mjs",
     "qa:features": "node tools/qa-features.mjs",

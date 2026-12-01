@@ -314,6 +314,57 @@ await scenario('Design review: Word bank by unit, grouped Settings, line icons, 
   ok(await p.isVisible('.recent-runs .rr-bars') && !!(await p.$('.game-intro .finish-star svg')), 'game intros show recent runs and a line icon');
 });
 
+// Reminders end to end, with the worker's API simulated. Push delivery uses Chromium's DevTools
+// protocol, so this one runs in Chromium only (CI runs it there; WebKit has no equivalent).
+if (engine === chromium) await scenario('Reminders: turn on, edit, test, receive a push, turn off', async p => {
+  const calls = [];
+  await p.context().grantPermissions(['notifications'], { origin: BASE });
+  await p.context().route('**/api/push/**', async r => {
+    const path = new URL(r.request().url()).pathname.replace('/api/push/', '');
+    calls.push({ path, body: r.request().postDataJSON?.() || null });
+    await r.fulfill({ contentType: 'application/json', body: JSON.stringify(path === 'key' ? { publicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U' } : { ok: true }) });
+  });
+  // A stand-in subscription: headless Chromium has no push service to subscribe to.
+  await p.addInitScript(() => {
+    const fake = { endpoint: 'https://fcm.googleapis.com/fcm/send/test', toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BKey', auth: 'auth' } }; }, unsubscribe: async () => true };
+    let current = null;
+    PushManager.prototype.subscribe = async () => (current = fake);
+    PushManager.prototype.getSubscription = async () => current;
+  });
+  await p.goto(BASE + '#/settings/reminders'); await p.waitForSelector('.rem-enable', { state: 'visible' });
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await p.click('.rem-enable'); await p.waitForSelector('.rem-list');
+  const reg = calls.find(c => c.path === 'device')?.body;
+  ok(reg && reg.reminders.length === 4 && reg.reminders.filter(r => r.on).length === 2 && reg.tz && Array.isArray(reg.summary.words) && reg.summary.words.length > 0,
+    'turning on registers this device with 4 reminders (2 on), its time zone and course words', JSON.stringify(reg && { n: reg.reminders.length, tz: reg.tz }));
+  ok(!JSON.stringify(reg).includes('syncKey') && !('cards' in (reg?.summary || {})), 'only what reminders need is sent (no progress, no sync password)');
+  const rows = () => p.$$eval('.rem-row', r => r.length);
+  await p.click('.rem-row:nth-child(3) .switch'); await p.waitForTimeout(400);
+  ok(calls.filter(c => c.path === 'device').at(-1).body.reminders[2].on === true, 'switching a reminder on updates the worker');
+  await p.click('.rem-row:first-child .rem-day[data-d="0"]'); await p.waitForTimeout(400);
+  ok(!calls.filter(c => c.path === 'device').at(-1).body.reminders[0].days.includes(0), 'days can be changed');
+  await p.click('.rem-add'); await p.click('.sheet-actions.menu .btn >> text=Word of the day'); await p.waitForTimeout(400);
+  ok(await rows() === 5, 'reminders can be added');
+  await p.click('.rem-row:last-child .rem-del'); await p.waitForTimeout(400);
+  ok(await rows() === 4, 'and deleted');
+  await p.click('.toast-action'); await p.waitForTimeout(500);
+  ok(await rows() === 5, 'deleting can be undone');
+  const sizes = await p.$eval('.rem-row', r => ({ day: r.querySelector('.rem-day').getBoundingClientRect().height, time: r.querySelector('.rem-time').getBoundingClientRect().height, fs: getComputedStyle(r.querySelector('.rem-time')).fontSize }));
+  ok(sizes.day >= 44 && sizes.time >= 44 && sizes.fs === '16px', 'day buttons and time field are 44 px, time field 16 px (no iOS zoom)', JSON.stringify(sizes));
+  await p.click('.rem-test'); await p.waitForTimeout(300);
+  ok(calls.some(c => c.path === 'test'), 'Send a test asks the worker');
+  // A push arrives: the service worker shows it.
+  const cdp = await p.context().newCDPSession(p);
+  const regId = new Promise(res => cdp.on('ServiceWorker.workerRegistrationUpdated', e => { const r = e.registrations.find(x => x.scopeURL.startsWith(BASE)); if (r) res(r.registrationId); }));
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: BASE.replace(/\/$/, ''), registrationId: await regId, data: JSON.stringify({ title: 'Chào buổi sáng!', body: 'Time for today’s lesson.', url: '#/review', tag: 'practice' }) });
+  await p.waitForTimeout(800);
+  const shown = await p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => ({ title: n.title, body: n.body, url: n.data?.url })));
+  ok(shown.some(n => n.title === 'Chào buổi sáng!' && n.url.endsWith('#/review')), 'a push shows as a notification that opens the right screen', JSON.stringify(shown));
+  await p.click('.rem-off'); await p.waitForSelector('.rem-enable');
+  ok(calls.some(c => c.path === 'delete'), 'turning off removes this device from the worker');
+});
+
 await scenario('Empty Review and the summary of a lesson with no questions', async p => {
   await p.goto(BASE + '#/review'); await p.waitForSelector('.empty-state');
   ok(!(await p.$('[data-mode]')) && await p.isVisible('.empty-state .start-first'), 'a new user sees one empty state with Start a lesson, not disabled modes');

@@ -722,6 +722,16 @@ button.flip-card.flipped:not(:disabled):active { transform: rotateY(180deg) scal
 /* ── Settings: collapsed rows, one open at a time ── */
 .set-sec { padding: 0; overflow: hidden; }
 .set-group { margin: 14px 4px 0; }
+/* Settings › Reminders */
+.rem-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rem-row { background: var(--cream); border-radius: var(--radius-sm); padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.rem-row.off .rem-when, .rem-row.off .rem-days { opacity: .55; }
+.rem-row .switch small { display: block; font-weight: 400; }
+.rem-when { display: flex; align-items: center; gap: 8px; }
+.rem-time { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); }
+.rem-days { display: flex; gap: 4px; }
+.rem-day { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--paper); color: var(--muted); font-weight: 700; cursor: pointer; }
+.rem-day.on { background: var(--brand); border-color: var(--brand); color: #fff; }
 .set-group:first-child { margin-top: 0; }
 .set-sec > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 60px; cursor: pointer; color: var(--ink); font-size: 1rem; font-weight: 400; }
 .set-sec > summary::-webkit-details-marker { display: none; }

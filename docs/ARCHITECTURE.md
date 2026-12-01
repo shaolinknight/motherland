@@ -31,10 +31,13 @@
 | `js/speech.js` | Built-in voices (Web Speech API), iOS speech unlock on first tap, mic recording for "compare yourself". |
 | `js/vitext.js` | Vietnamese text tools: answer comparison (exact / tones / letters), tone variants, syllable diff. |
 | `js/ui.js` | Bottom sheets (replace browser dialogs, drag down to close), the flag/report sheet, keyboard-aware full-screen layers, `trapFocus()` for modal layers, `dismissLayer()` exit animation. `undoToast()`: small changes happen at once with Undo; big ones ask first with `confirmSheet()`. |
+| `js/notify.js` | Reminder notifications on this device: permission, push subscription, the reminder list, and the small summary the worker needs. Own key `motherland.push` (not synced: each device has its own subscription and times). |
+| `js/screens/reminders.js` | Settings › Reminders: turn on/off, per-reminder switch, time, days, add, delete (with Undo), Send a test. |
+| `worker/` | The Cloudflare Worker in front of the files (`wrangler.jsonc` `main`). `index.js`: `/api/push/*` and the 5-minute cron; `schedule.js`: which reminders are due and their wording (pure, tested); `webpush.js`: Web Push encryption and VAPID signing on Web Crypto, no libraries. |
 | `js/icons.js`, `js/util.js` | Inline SVG icons and small helpers. |
 | `data/vi.js` | Vietnamese course entry: metadata + units (from `vi-a.js` … `vi-d.js`) + grammar (`vi-grammar.js`). Units with `review: true` (u25–u37) are shown as “needs family check” and left out of the placement test. |
 | `apps-script/Code.gs` | The Google Apps Script web app for sync. It lives in my Google account, not on Cloudflare. |
-| `tools/` | `validate.mjs` (content checker), `test-logic.mjs`, `qa.mjs`, `qa-sync.mjs` (also simulates deploys), `qa-features.mjs` (a permanent check for each feature), `shots.mjs` (screenshot capture + pixel compare for refactors), `audit.mjs` (perf/a11y numbers, see `docs/AUDIT.md`), `watchdog.mjs`, `serve.mjs`. Dev only. |
+| `tools/` | `validate.mjs` (content checker), `test-logic.mjs`, `qa.mjs`, `qa-sync.mjs` (also simulates deploys), `qa-features.mjs` (a permanent check for each feature), `shots.mjs` (screenshot capture + pixel compare for refactors), `audit.mjs` (perf/a11y numbers, see `docs/AUDIT.md`), `test-worker.mjs` (reminder worker: encryption, schedule, API), `watchdog.mjs`, `serve.mjs`. Dev only. |
 | `.github/workflows/check.yml` | CI: `npm run check` in WebKit and Chromium on every push. |
 
 ## Design conventions (v1.7, from the design review)
@@ -96,6 +99,15 @@ The storage key stays `motherland.v1` forever. The format inside is versioned by
   - **Flags:** de-duplicated by ID.
 - **Deletions (v1.5.1):** removed cards, placement results, lesson records and flags leave dated tombstones (`tomb`), and Reset progress sets `resetAt`, so a merge never brings deleted things back from an older copy.
 - **Conflict rule (v1.3):** merged on the phone by `js/merge.js`, never “newest save wins”: per card the latest change (review `last` or bury/suspend `edited`) wins; day logs take the larger value per field; flags, placements, game runs and My words are unioned; settings come from the newer save; the sync URL/password and unsent sessions stay local. The Apps Script contract is unchanged.
+
+## Reminders (Web Push, v1.8)
+- **Why a worker:** a web app can't wake itself up on iPhone, so the time-based nudge has to come from a server. The free Workers plan covers it: a cron every 5 minutes and one KV namespace (`REMINDERS`, created by Wrangler on the first deploy). No API keys: the VAPID key pair is generated on first use and stored in KV under `vapid`.
+- **iPhone:** works only for the app opened from the Home Screen (iOS 16.4+), and permission must be asked right after a tap. Previews never subscribe, so test data can't notify you.
+- **Device record** (`dev:<id>` in KV): push subscription, time zone, reminders `{id, kind, time 'HH:MM', days [0=Sun…6], on}`, `summary`, `sent {reminderId: date}`, `seen`. Max 20 devices; one not seen for 60 days is dropped, and so is one whose subscription the push service reports gone (404/410).
+- **What leaves the phone** (`summary`): last practice day, streak, due-card times (max 500) and 31 course words with meanings for Word of the day. Nothing else, and never the sync password.
+- **Schedule:** a reminder fires once a day within 30 min after its local time, on its days. Daily practice and Streak saver are skipped if you've already practised that day (streak saver also needs a streak); Reviews due only when cards are due. Titles use greetings already in the course (`Chào buổi sáng!` …); no new Vietnamese.
+- **API** (same-origin only): `GET /api/push/key`, `POST /api/push/device | summary | test | delete`. The app refreshes the summary after each session and at launch (at most every 10 min).
+- **Free-plan budget:** cron = 288 KV lists a day (limit 1,000); writes only when a reminder is due or the app sends a summary.
 
 ## Adding a language (checklist)
 1. Create `data/<code>.js` (+ part files), with the same unit format. Add `speechLang`, `levels` and `sections`.

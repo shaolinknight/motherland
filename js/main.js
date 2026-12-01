@@ -10,6 +10,7 @@ import { applyTheme } from './theme.js';
 import { enableEdgeSwipe } from './gestures.js';
 import { seedIfEmpty } from './demo.js';
 import { installErrorReporting } from './errors.js';
+import { pushSummary } from './notify.js';
 
 // First, so an error anywhere after this is caught and shows up as a flag (Settings → Flagged items).
 installErrorReporting(V.VERSION);
@@ -114,6 +115,7 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 
 // Sessions/games fire this when they close so counts refresh in place.
 window.addEventListener('motherland:refresh', () => {
+  pushSummary({ force: true });   // a session just ended: reminders should know you practised
   const y = window.scrollY; render(); window.scrollTo(0, y);
   syncSoon();
 });
@@ -143,4 +145,4 @@ enableEdgeSwipe();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 render();
 // Paint first from local data; the Sheet sync and SW check happen after the first frame.
-requestAnimationFrame(() => setTimeout(() => { sync(); registerSW(); }, 0));
+requestAnimationFrame(() => setTimeout(() => { sync(); registerSW(); pushSummary(); }, 0));
