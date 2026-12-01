@@ -254,6 +254,8 @@ await scenario('Typing with the keyboard up; grammar examples play', async p => 
   await p.evaluate(async () => { const X = await import('/js/exercises.js'), C = await import('/js/course.js'); X.run({ steps: [X.gexplain(C.grammarItems()[0]), X.dictation(C.unitItems('u01')[1])], activity: 'test' }); });
   await p.waitForSelector('.ex-row');
   ok(await p.$eval('.ex-row', e => e.tagName === 'BUTTON' && !!e.querySelector('.ex-say')), 'examples show a speaker and are buttons');
+  // Hold the fake voice mid-sentence: its 20 ms "speech" can end before a busy runner looks.
+  await p.evaluate(() => { speechSynthesis.speak = () => {}; });
   await p.click('.ex-row'); ok(await p.$eval('.ex-row', e => e.classList.contains('speaking')), 'a tapped example shows it is playing');
   await p.click('.s-foot .btn.primary'); await p.waitForSelector('.dict-input');
   await p.focus('.dict-input'); await p.setViewportSize({ width: 393, height: 470 }); await p.waitForTimeout(400);   // keyboard up
@@ -407,7 +409,11 @@ await scenario('Preview sample data (?demo)', async p => {
   await p.goto(BASE + '?demo#/home'); await p.waitForSelector('.preview-banner');
   const s = await p.evaluate(async () => { const C = await import('/js/course.js'); const S = await import('/js/store.js'); const D = await import('/js/decks.js'); const c = C.cards(); return { cards: Object.keys(c).length, leech: Object.values(c).some(x => x.leech), decks: D.list().length, placements: S.lang().placements.length }; });
   ok(s.cards > 100 && s.leech && s.decks === 2 && s.placements === 1, 'sample data has cards, a leech, 2 decks, an old placement', JSON.stringify(s));
-  ok((await p.textContent('.hello')).includes('freeze'), 'streak freeze shows on Home');
+  // The missed day is 2 days ago, so on a Monday or Tuesday the freeze was last week's and Home
+  // rightly shows no chip. Check the freeze bridged a day, and that Home matches this week.
+  const fz = await p.evaluate(async () => (await import('/js/store.js')).streakDetails());
+  ok(fz.n > 2 && fz.frozen.length > 0, 'a streak freeze bridges the missed day', JSON.stringify(fz));
+  ok((await p.textContent('.hello')).includes('freeze used') === !fz.freezeLeft, 'Home shows the freeze only if it was used this week');
 });
 
 for (const scheme of ['light', 'dark']) {
