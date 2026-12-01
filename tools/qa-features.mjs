@@ -8,7 +8,10 @@ import { ensureServer } from './serve.mjs';
 import { watchdog } from './watchdog.mjs';
 
 const engine = (process.env.BROWSER || 'webkit') === 'chromium' ? chromium : webkit;
-const launchOpts = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] } : {};
+// Chromium's full build in headless mode, not the default headless shell: the shell can't show
+// notifications (it reports permission "denied" whatever is granted), which the Reminders check needs.
+const launchOpts = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ['--no-sandbox'] }
+  : engine === chromium ? { channel: 'chromium' } : {};
 const require = createRequire(import.meta.url);
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const server = await ensureServer(8123);
