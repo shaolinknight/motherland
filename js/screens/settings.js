@@ -13,6 +13,7 @@ import { hapticsSupported, tick } from '../haptics.js';
 import { CAP_CHOICES } from '../planner.js';
 import { VERSION, L, say, go, plural, header, wireHeader, download, exportBackup } from './shared.js';
 import { remindersSection, wireReminders } from './reminders.js';
+import * as Listen from '../listen.js';
 
 // ── SETTINGS ────────────────────────────────────────────────────────────────
 // Settings are collapsed rows like iOS Settings; tap one to open it. Only one is open at a time
@@ -57,12 +58,15 @@ export function settings(root, section) {
     </details>
     ${remindersSection(openSection === 'reminders')}
     <details class="card set-sec" name="settings" data-sec="audio" ${openSection === 'audio' ? 'open' : ''}>
-      <summary><span class="set-ico" aria-hidden="true">${icon('speaker')}</span><span class="grow"><b>Audio</b><small class="muted">${vlist.length ? esc((vlist.find(v => v.voiceURI === st.voiceURI) || vlist[0]).name) : 'No voice found'} · ${st.rate.toFixed(2)}×</small></span><span class="set-chev" aria-hidden="true">${icon('chevron')}</span></summary>
+      <summary><span class="set-ico" aria-hidden="true">${icon('speaker')}</span><span class="grow"><b>Audio</b><small class="muted">${vlist.length ? esc((vlist.find(v => v.voiceURI === st.voiceURI) || vlist[0]).name) : 'No voice found'} · ${st.rate.toFixed(2)}×${Listen.listeningOff() ? ' · listening off' : ''}</small></span><span class="set-chev" aria-hidden="true">${icon('chevron')}</span></summary>
       <div class="set-body">
       <p class="small">${vlist.length ? `✅ ${plural(vlist.length, 'Vietnamese voice')} found.` : '🔇 No Vietnamese voice found yet.'}</p>
       ${vlist.length ? `<label class="field"><span>Voice</span><select class="opt-voice">${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === st.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></label>` : ''}
       <label class="field"><span>Speed <b class="rate-val">${st.rate.toFixed(2)}×</b></span><input type="range" class="opt-rate" min="0.5" max="1.1" step="0.05" value="${st.rate}"></label>
       <div class="btn-row"><button class="btn ghost test-voice">${icon('speaker')} Test voice</button></div>
+      <label class="switch row"><span class="grow">Ask if I can listen<small class="muted">Before a lesson with listening or speaking questions. If you can’t, they’re swapped for reading questions for an hour.</small></span><input type="checkbox" class="opt-ask-listen" ${Listen.askBeforeLessons() ? 'checked' : ''}></label>
+      ${Listen.listeningOff() ? `<div class="listen-off"><p class="small">🔇 Listening is off until ${Listen.offUntilLabel()}. Lessons use reading questions instead.</p>
+        <button class="btn ghost small listen-on">Turn listening back on</button></div>` : ''}
       <details><summary>No voice or wrong accent?</summary>
         <ol class="small">
           <li>iPhone <b>Settings → Accessibility → Spoken Content → Voices → Vietnamese</b> and download a voice.</li>
@@ -141,6 +145,11 @@ export function settings(root, section) {
   const set = (k, v) => { st[k] = v; S.save(); };
   $('.opt-hanoi', root).onchange = e => set('showHanoi', e.target.checked);
   $('.opt-force', root).onchange = e => set('forceAudio', e.target.checked);
+  $('.opt-ask-listen', root).onchange = e => Listen.setAsk(e.target.checked);
+  $('.listen-on', root)?.addEventListener('click', () => {
+    Listen.turnOn(); toast('Listening back on');
+    openSection = 'audio'; const y = scrollY; settings(root); scrollTo(0, y);
+  });
   $('.opt-haptics', root).onchange = e => { set('haptics', e.target.checked); tick(); };   // feel it once when turned on
   $('.opt-voice', root)?.addEventListener('change', e => set('voiceURI', e.target.value));
   $('.opt-rate', root).oninput = e => { $('.rate-val', root).textContent = `${(+e.target.value).toFixed(2)}×`; set('rate', +e.target.value); };

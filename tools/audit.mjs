@@ -70,6 +70,8 @@ const firstScreenProbe = () => {
   new MutationObserver(mark).observe(document, { childList: true, subtree: true });
 };
 const fakeSpeech = () => {
+  // Lessons would first ask "Can you listen right now?" (its own check in qa-features); skip it elsewhere.
+  try { if (!localStorage.getItem('motherland.listen')) localStorage.setItem('motherland.listen', '{"ask":false}'); } catch { /* storage blocked */ }
   const voices = [{ name: 'Linh', lang: 'vi-VN', voiceURI: 'com.apple.voice.Linh', default: false, localService: true }];
   Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => voices, speak(u) { setTimeout(() => u.onend && u.onend(), 30); }, cancel() {}, addEventListener() {} }, configurable: true });
   window.SpeechSynthesisUtterance = function (t) { this.text = t; };

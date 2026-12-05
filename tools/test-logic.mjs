@@ -359,4 +359,25 @@ mem['motherland.v1'] = '{not json';
 const S2 = await import('../js/store.js?corrupt');   // fresh module instance reads storage again
 t('corrupted storage: app starts with a fresh state', () => { assert.equal(S2.get().v, S2.SCHEMA); assert.deepEqual(S2.get().langs, {}); });
 t('corrupted storage: the unreadable data is kept, not overwritten', () => assert.equal(mem['motherland.v1.unreadable'], '{not json'));
+
+// "Can't listen right now" (device-only key, never the synced state).
+const Listen = await import('../js/listen.js');
+const T0 = Date.UTC(2026, 11, 5, 9);
+t('listening: asks by default, and is on', () => { assert.ok(Listen.shouldAsk(T0)); assert.ok(!Listen.listeningOff(T0)); });
+t('listening: "not right now" turns it off for an hour, then back on by itself', () => {
+  Listen.answered(false, T0);
+  assert.ok(Listen.listeningOff(T0 + 59 * 60000)); assert.ok(!Listen.shouldAsk(T0 + 30 * 60000));
+  assert.ok(!Listen.listeningOff(T0 + 61 * 60000)); assert.ok(Listen.shouldAsk(T0 + 61 * 60000));
+});
+t('listening: "yes" isn\'t asked again for an hour', () => {
+  Listen.answered(true, T0); assert.ok(!Listen.listeningOff(T0)); assert.ok(!Listen.shouldAsk(T0 + 59 * 60000)); assert.ok(Listen.shouldAsk(T0 + 60 * 60000));
+});
+t('listening: the ask can be switched off; turning back on ends the hour early', () => {
+  Listen.setAsk(false); assert.ok(!Listen.shouldAsk(T0 + 2 * 3600000)); Listen.setAsk(true);
+  Listen.turnOff(Date.now()); assert.ok(Listen.listeningOff()); Listen.turnOn(); assert.ok(!Listen.listeningOff());
+});
+t('listening: stored on its own key, not in the synced state; bad data falls back to asking', () => {
+  assert.ok(mem['motherland.listen']); assert.ok(!mem['motherland.v1'].includes('offUntil'));
+  mem['motherland.listen'] = '{oops'; assert.ok(Listen.shouldAsk(T0)); assert.ok(!Listen.listeningOff(T0));
+});
 console.log(`\n${n} tests passed`);

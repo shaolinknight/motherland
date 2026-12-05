@@ -23,6 +23,8 @@ const ok = (cond, name, detail = '') => { if (cond) { passed++; console.log('✓
 
 // Fake Vietnamese voice (works in WebKit too, where speechSynthesis can't be redefined).
 const fakeSpeech = () => {
+  // Lessons would first ask "Can you listen right now?" (its own check in qa-features); skip it elsewhere.
+  try { if (!localStorage.getItem('motherland.listen')) localStorage.setItem('motherland.listen', '{"ask":false}'); } catch { /* storage blocked */ }
   const voices = [{ name: 'Linh', lang: 'vi-VN', voiceURI: 'x', default: false, localService: true }];
   const fake = { getVoices: () => voices, speak(u) { setTimeout(() => u.onend && u.onend(), 20); }, cancel() {}, addEventListener() {} };
   try { Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true }); } catch { /* WebKit */ }
@@ -251,6 +253,60 @@ await scenario('Errors on the phone become flags', async p => {
   await p.goto(BASE + '#/settings/flags'); await p.waitForSelector('.unflag', { state: 'visible' });
   ok(/test boom/.test(await p.textContent('.mini-list')), 'they show in Settings → Flagged items');
 }, {}, { allowErrors: true });
+
+await scenario('Can’t listen right now: asks first, swaps listening questions, turns back on', async p => {
+  await p.goto(BASE + '#/home'); await p.waitForSelector('.hello');
+  const start = () => p.evaluate(async () => {
+    const X = await import('/js/exercises.js'), C = await import('/js/course.js'); const u = C.unitItems('u01').filter(i => i.kind === 'word');
+    X.run({ steps: [X.mcq(u[0], 'audio2en'), X.dictation(u[1]), X.speakStep(u[2]), X.mcq(u[3], 'vi2en')], activity: 'test' });
+  });
+  const leave = async () => {
+    await p.click('.s-close'); await p.waitForTimeout(300);
+    if (await p.$('.sheet-wrap .danger')) await p.click('.sheet-wrap .danger');
+    if (await p.$('.session .done')) await p.click('.session .done');
+    await p.waitForFunction(() => !document.querySelector('.session'), null, { timeout: 5000 }).catch(() => {});
+  };
+  const kicker = () => p.textContent('.s-body .kicker');
+  const skipFirst = async () => { await p.click('.s-body .option'); await p.click('.s-foot .next'); };
+  await p.evaluate(() => localStorage.setItem('motherland.listen', JSON.stringify({ ask: true })));
+
+  // 1. Asked before a session with listening questions; "Not right now" swaps them for reading ones.
+  await start(); await p.waitForSelector('.sheet-wrap.open h2');
+  ok((await p.textContent('.sheet-wrap h2')).includes('Can you listen'), 'a session with listening questions asks first');
+  ok(!(await p.$('.session')), 'the session waits for the answer');
+  await p.click('.sheet-wrap .btn:has-text("Not right now")'); await p.waitForSelector('.session .kicker');
+  const seen = [];
+  for (let i = 0; i < 4 && await p.$('.s-body .option'); i++) { seen.push(await kicker()); await skipFirst(); }
+  // A wrong answer adds one retry at the end, so count only what was asked: no sound needed anywhere.
+  ok(seen.length >= 3 && !seen.some(k => /listen|hear|out loud/i.test(k)), 'listening and speaking questions are swapped or left out', JSON.stringify(seen));
+  await leave();
+
+  // 2. Settings shows it's off and turns it back on.
+  await p.evaluate(() => { location.hash = '#/settings/audio'; }); await p.waitForSelector('.listen-off');
+  ok((await p.textContent('[data-sec="audio"] summary')).includes('listening off'), 'Settings › Audio says listening is off');
+  await p.click('.listen-on'); await p.waitForTimeout(300);
+  ok(!(await p.$('.listen-off')) && !(await p.evaluate(async () => (await import('/js/listen.js')).listeningOff())), 'Turn listening back on works');
+  ok(await p.$eval('.opt-ask-listen', e => e.checked), 'the ask setting is on');
+
+  // 3. Asked moments ago, so no question; the button on a listening question switches the rest.
+  await start(); await p.waitForSelector('.session .kicker');
+  ok(!(await p.$('.sheet-wrap.open')) && /Listen/.test(await kicker()), 'not asked again within the hour; sound questions stay');
+  await p.click('.s-foot .no-listen'); await p.waitForTimeout(200);
+  ok(!/Listen|hear/i.test(await kicker()), '“Can’t listen now” swaps the question on screen', await kicker());
+  ok((await p.textContent('#toast')).includes('Listening off until'), 'and says until when');
+  await leave();
+
+  // 4. "Yes, sound on" keeps them; the setting can turn the question off.
+  await p.evaluate(() => localStorage.setItem('motherland.listen', JSON.stringify({ ask: true })));
+  await start(); await p.waitForSelector('.sheet-wrap.open h2');
+  await p.click('.sheet-wrap .btn:has-text("Yes, sound on")'); await p.waitForSelector('.session .kicker');
+  ok(/Listen/.test(await kicker()), '“Yes, sound on” keeps listening questions');
+  await leave();
+  await p.evaluate(async () => { localStorage.setItem('motherland.listen', JSON.stringify({ ask: false })); });
+  await start(); await p.waitForSelector('.session .kicker');
+  ok(!(await p.$('.sheet-wrap.open')), 'with the setting off, it never asks');
+  await leave();
+});
 
 await scenario('Typing with the keyboard up; grammar examples play', async p => {
   await p.goto(BASE + '#/home'); await p.waitForSelector('.hello');

@@ -8,7 +8,10 @@
 4. Haptics: checkbox-switch trick, single pulse, with a setting to turn it off
 5. Accessibility fixes from the audit
 
-## v1.8 (Dec 1, 2026): reminder notifications (on preview until checked on the phone)
+## v1.9 (Dec 5, 2026): can't listen right now (on preview until checked on the phone)
+- Before a lesson with listening or speaking questions the app asks “Can you listen right now?”. “Not right now” swaps them for reading questions for an hour; every listening question also has “Can’t listen now”. Settings › Audio: turn the question off, or listening back on early.
+
+## Done: v1.8 (Dec 1, 2026): reminder notifications
 - Real push notifications from a small Cloudflare Worker (still $0): Daily practice, Reviews due, Streak saver, Word of the day. Each has its own time, days and on/off switch, and you can add more. Settings › Reminders, with Send a test.
 
 ## Done: v1.7 (Nov 28, 2026): design review, top 10

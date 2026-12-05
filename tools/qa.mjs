@@ -23,6 +23,8 @@ const problems = [];
 
 // Fake iOS speech engine with a Vietnamese voice.
 const fakeSpeech = () => {
+  // Lessons would first ask "Can you listen right now?" (its own check in qa-features); skip it elsewhere.
+  try { if (!localStorage.getItem('motherland.listen')) localStorage.setItem('motherland.listen', '{"ask":false}'); } catch { /* storage blocked */ }
   const voices = [{ name: 'Linh', lang: 'vi-VN', voiceURI: 'com.apple.voice.Linh', default: false, localService: true }];
   const listeners = {};
   const fake = {

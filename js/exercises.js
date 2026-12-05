@@ -10,10 +10,12 @@ import { $, $$, esc, shuffle, sample, pick, toast, pct } from './util.js';
 import { tick } from './haptics.js';
 import { skillWeights, weightedOrder } from './focus.js';
 import { icon } from './icons.js';
-import { confirmSheet, fitToViewport, dismissLayer, trapFocus, itemOptions } from './ui.js';
+import { sheet, confirmSheet, fitToViewport, dismissLayer, trapFocus, itemOptions } from './ui.js';
+import * as Listen from './listen.js';
 
 const L = () => C.get().speechLang;
-const hasAudio = () => audioAvailable(L());
+// Off while you've said you can't listen: no listening questions get made and nothing plays by itself.
+const hasAudio = () => audioAvailable(L()) && !Listen.listeningOff();
 const PUNCT = /[.,!?“”"]/g;
 
 // ── Step makers ─────────────────────────────────────────────────────────────
@@ -165,6 +167,39 @@ export function endlessNext() {
   return choose(pick(weighted), 2);
 }
 
+// ── Can't listen right now ──────────────────────────────────────────────────
+// Steps that only work with sound, and what each becomes without it (null = left out).
+const needsSound = st => st?.dir === 'audio2en' || st?.type === 'dict' || st?.type === 'speak';
+function silent(st) {
+  if (!needsSound(st)) return st;
+  if (st.dir === 'audio2en') return mcq(st.item, 'vi2en');
+  if (st.type === 'dict') return st.item.kind === 'word' ? mcq(st.item, 'en2vi') : build(st.item) || mcq(st.item, 'vi2en');
+  return null;   // "say it out loud": skipped, since you're likely somewhere quiet
+}
+export const silentSteps = steps => steps.map(silent).filter(Boolean);
+
+// Before a session with listening questions: ask first if it's time to, and swap them if listening is off.
+const mustAsk = s => s.queue.some(needsSound) && !Listen.listeningOff() && Listen.shouldAsk();
+async function askListening() {
+  const ok = await sheet({
+    title: 'Can you listen right now?',
+    text: 'This session has listening and speaking questions. If not, you’ll get reading questions instead for the next hour.',
+    actions: [{ label: 'Yes, sound on', value: 'yes', kind: 'primary' }, { label: 'Not right now', value: 'no' }], stack: true,
+  });
+  if (ok === 'yes' || ok === 'no') Listen.answered(ok === 'yes');   // dismissed: carry on with sound, ask next time
+}
+
+// Mid-session "Can't listen now": listening off for an hour, and the rest of this session changes now.
+function cantListen(s) {
+  Listen.turnOff();
+  stopAudio();
+  s.queue = [...s.queue.slice(0, s.i), ...silentSteps(s.queue.slice(s.i))];
+  toast(`Listening off until ${Listen.offUntilLabel()}. Turn it back on in Settings › Audio.`, 3500);
+  if (s.i >= s.queue.length) return finish(s);
+  render(s);
+}
+const cantListenBtn = '<button class="btn ghost no-listen">Can’t listen now</button>';
+
 // ── Runner ──────────────────────────────────────────────────────────────────
 // opts: { steps, endless, test, onFinish(result), activity, emptyMsg }
 export function run(opts) {
@@ -174,7 +209,14 @@ export function run(opts) {
   };
   if (s.endless && !s.queue.length) { const n = endlessNext(); if (n) s.queue.push(n); }
   if (!s.queue.length) { toast(s.emptyMsg || 'Nothing to practice yet. Start a lesson first!'); return; }
+  if (mustAsk(s)) askListening().then(() => open(s));
+  else open(s);
+}
 
+function open(s) {
+  if (Listen.listeningOff()) s.queue = silentSteps(s.queue);
+  if (!s.queue.length) { toast('Every question here needs sound. Try again when you can listen.', 3500); return; }
+  s.start = Date.now();
   const root = document.createElement('div');
   root.className = 'session';
   root.setAttribute('role', 'dialog');
@@ -457,7 +499,10 @@ const RENDER = {
     body.innerHTML = `${prompt}
       <div class="options">${st.options.map(o => `<button class="option" data-id="${o.id}" ${st.dir === 'en2vi' ? 'lang="vi"' : ''}>${esc(o.text)}</button>`).join('')}${idkBtn(s, 'data-id')}</div>`;
     wireAudio(body);
-    if (st.dir === 'audio2en') setTimeout(() => speak(it.vi, L()), 250);
+    if (st.dir === 'audio2en') {
+      setTimeout(() => speak(it.vi, L()), 250);
+      if (!s.test) { foot.innerHTML = cantListenBtn; $('.no-listen', foot).onclick = () => cantListen(s); }
+    }
     $$('.option', body).forEach(b => b.onclick = () => {
       if (!lockOnce(body)) return;
       const ok = b.dataset.id === st.answer;
@@ -530,7 +575,7 @@ const RENDER = {
       <p class="hint">No Vietnamese keyboard? Type without accents for partial credit.</p>`;
     wireAudio(body);
     setTimeout(() => speak(it.vi, L()), 250);
-    foot.innerHTML = `<button class="btn ghost skip">Can’t listen now</button><button class="btn primary check">Check</button>`;
+    foot.innerHTML = `${cantListenBtn}<button class="btn primary check">Check</button>`;
     const input = $('.dict-input', body);
     const go = () => {
       if (input.disabled) return;
@@ -544,7 +589,7 @@ const RENDER = {
       feedback(s, foot, result, `<div class="fb-ans diff">${diff}</div><div class="fb-sub">${esc(it.en)}</div>`);
     };
     $('.check', foot).onclick = go;
-    $('.skip', foot).onclick = () => { s.queue[s.i] = mcq(it, 'vi2en'); render(s); };
+    $('.no-listen', foot).onclick = () => cantListen(s);
     input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   },
 
@@ -561,7 +606,9 @@ const RENDER = {
       ${canRecord() ? `<div class="rec-row">
         <button class="btn rec">${icon('mic')} Record me</button>
         <button class="btn ghost play-mine" disabled>${icon('play')} Play mine</button>
-      </div><p class="hint">Listen, record yourself, then compare. Recordings stay on your phone.</p>` : `<p class="hint">Listen, repeat it out loud, then rate yourself.</p>`}`;
+      </div><p class="hint">Listen, record yourself, then compare. Recordings stay on your phone.</p>` : `<p class="hint">Listen, repeat it out loud, then rate yourself.</p>`}
+      <div class="btn-row center">${cantListenBtn.replace('btn ghost', 'btn ghost small')}</div>`;
+    $('.no-listen', body).onclick = () => cantListen(s);
     wireAudio(body);
     setTimeout(() => speak(it.vi, L()), 250);
     const rec = $('.rec', body);

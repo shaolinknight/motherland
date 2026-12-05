@@ -31,6 +31,7 @@
 | `js/speech.js` | Built-in voices (Web Speech API), iOS speech unlock on first tap, mic recording for "compare yourself". |
 | `js/vitext.js` | Vietnamese text tools: answer comparison (exact / tones / letters), tone variants, syllable diff. |
 | `js/ui.js` | Bottom sheets (replace browser dialogs, drag down to close), the flag/report sheet, keyboard-aware full-screen layers, `trapFocus()` for modal layers, `dismissLayer()` exit animation. `undoToast()`: small changes happen at once with Undo; big ones ask first with `confirmSheet()`. |
+| `js/listen.js` | “Can’t listen right now”: whether listening is off (for an hour) and whether to ask before a lesson. Own key `motherland.listen`, not synced (it depends on where this device is). `exercises.js` swaps sound-only questions when it’s off: listen-and-choose → read-and-choose, dictation → a reading question, say-it-out-loud → left out. |
 | `js/notify.js` | Reminder notifications on this device: permission, push subscription, the reminder list, and the small summary the worker needs. Own key `motherland.push` (not synced: each device has its own subscription and times). |
 | `js/screens/reminders.js` | Settings › Reminders: turn on/off, per-reminder switch, time, days, add, delete (with Undo), Send a test. |
 | `worker/` | The Cloudflare Worker in front of the files (`wrangler.jsonc` `main`). `index.js`: `/api/push/*` and the 5-minute cron; `schedule.js`: which reminders are due and their wording (pure, tested); `webpush.js`: Web Push encryption and VAPID signing on Web Crypto, no libraries. |
